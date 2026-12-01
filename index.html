@@ -30,6 +30,9 @@ input[type=text]{flex:1;min-width:110px}
 .sw[aria-pressed=true]{border-color:var(--ink)}
 #out{width:100%;display:block;border-radius:4px}
 .tw{overflow-x:auto}
+.dcard{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+textarea{width:100%;min-height:110px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;color:inherit}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;white-space:nowrap;padding-right:8px;font-weight:400}
 td input{width:100%}
@@ -45,6 +48,7 @@ td input{width:100%}
 <body>
 <main>
 <h1>クラス予定表</h1>
+<div class="row seg" id="modes"><label><input type="radio" name="mode" value="n"><span>通常</span></label><label><input type="radio" name="mode" value="t"><span>テスト期間</span></label><label><input type="radio" name="mode" value="l"><span>長期休暇</span></label></div>
 <img id="out" alt="完成した予定表の画像">
 <div class="row" style="margin-top:10px">
 <button class="btn" id="share">共有</button>
@@ -52,7 +56,11 @@ td input{width:100%}
 </div>
 <p id="st" role="status"></p>
 
-<section class="panel">
+<section class="panel" data-m="t"><h2>テスト期間の予定</h2><div id="tdays"></div><div class="row"><button class="btn sub" id="tadd">日を追加</button></div><p class="note">時刻・科目・持ち物は1行ずつ入力します。3つの欄の同じ行が、画像では横に並びます。右端の「7月1~6日(水~月)曜日」は、日付から自動で作ります(最大6日)。</p></section>
+
+<section class="panel" data-m="l"><h2>長期休暇の課題一覧</h2><div class="row"><input type="text" id="ltitle" placeholder="タイトル(例 夏季長期休暇(7/18(土)〜8/31(月))〜 課題一覧)" aria-label="タイトル"></div><div class="row"><input type="date" id="la" aria-label="期間の開始"><span>〜</span><input type="date" id="lb" aria-label="期間の終了"></div><p class="note">課題だけが表示されます。下の追加欄で「課題」を選び、日付と時刻に締切を入れます。範囲の締切は、時刻欄に「~8/7(金)」のように入れます。</p></section>
+
+<section class="panel" data-m="n">
 <h2>日付と時間割</h2>
 <div class="row"><input type="date" id="d" aria-label="日付"></div>
 <div class="tw"><table id="tt"></table></div>
@@ -67,7 +75,7 @@ td input{width:100%}
 <p class="note">文字を選んでから色を押すと、その部分だけ色が変わります(文章に {黄|…} と入ります)。何も選ばずに押すと、次に追加する課題・予定の色になります。</p>
 </section>
 
-<section class="panel">
+<section class="panel" data-m="n l">
 <h2>課題・予定を追加</h2>
 <div class="row seg">
 <label><input type="radio" name="k" value="h" checked><span>課題</span></label>
@@ -83,7 +91,7 @@ td input{width:100%}
 </div>
 </section>
 
-<section class="panel">
+<section class="panel" data-m="n l">
 <h2>入力した課題・予定</h2>
 <ul class="list" id="list"></ul>
 <p class="note">項目をタップすると、行全体の色が順に変わります。</p>
@@ -109,7 +117,7 @@ const sorter=(a,b)=>(a.d||'9999').localeCompare(b.d||'9999')||(a.t||'').localeCo
 let S={date:'',rows:PER.map(()=>({s:'',n:''})),week:{},days:{},items:[]},R=[],cur=PAL[0],file=null,url=null,timer=null,last=null;
 try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 if(S.rows.length===8)S.rows.splice(7,0,{s:'',n:''});
-S.week=S.week||{};S.days=S.days||{};
+S.week=S.week||{};S.days=S.days||{};S.mode=S.mode||'n';S.test=S.test||{days:[]};S.long=S.long||{title:'',a:'',b:''};
 const curDate=()=>S.date||todayS();
 function loadRows(){const ds=curDate();if(S.days[ds]){R=S.days[ds];while(R.length<PER.length)R.push({s:'',n:''});return}const t=S.week[parse(ds).getDay()]||[];R=PER.map((_,i)=>({s:t[i]||'',n:''}))}
 if(!Object.keys(S.days).length&&S.rows.some(r=>r.s||r.n))S.days[curDate()]=S.rows;
@@ -139,7 +147,7 @@ function wrapRuns(str,base,max,hang,fs){
 function drawRuns(x,y,rs,ctx){for(const r of rs){ctx.fillStyle=r.c;ctx.fillText(r.t,x,y);x+=ctx.measureText(r.t).width}}
 
 /* ---- image ---- */
-function draw(){
+function drawNormal(){
   const up=[...S.items].sort(sorter),IF=23,LH=28.7,HANG=IF*1.2,CW=730;
   const blocks=['h','e'].map(k=>up.filter(i=>i.k===k).map(i=>wrapRuns(line(i),i.c||PAL[0],CW,HANG,IF)));
   const nl=b=>b.reduce((s,l)=>s+l.length,0);
@@ -191,6 +199,89 @@ function spread(x,t,x0,w,cy){
   if(cs.length<2||cs.length>6||t[0]==='('||tw>w){x.textAlign='center';x.fillText(t,x0+w/2,cy);return}
   const gap=(w-tw)/(cs.length-1);x.textAlign='left';let px=x0;
   cs.forEach(c=>{x.fillText(c,px,cy);px+=x.measureText(c).width+gap});
+}
+function finish(cv){file=null;cv.toBlob(b=>{if(!b)return;file=new File([b],'予定表_'+(S.date||todayS()).slice(5).replace('-','')+'.png',{type:'image/png'});if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(b);$('#out').src=url},'image/png')}
+function fit(x,t,x0,w,y){x.textAlign='center';const tw=x.measureText(t).width;x.save();x.translate(x0+w/2,y);if(tw>w)x.scale(w/tw,1);x.fillText(t,0,0);x.restore()}
+function vtext(x,cx,H,str){
+  const ts=str.match(/\d+(?:~\d+)?|./g)||[],R=t=>'()~'.includes(t),st=t=>R(t)?22:40;
+  let y=(H-ts.reduce((s,t)=>s+st(t),0))/2;
+  x.font=FONT(34);x.fillStyle=PAL[0];x.textAlign='center';x.textBaseline='middle';
+  ts.forEach(t=>{const h=st(t);x.save();x.translate(cx,y+h/2);if(R(t))x.rotate(Math.PI/2);x.fillText(t,0,0);x.restore();y+=h});
+}
+function rangeT(a){if(!a.length)return'';const A=parse(a[0]),E=parse(a[a.length-1]),ma=A.getMonth()+1,mb=E.getMonth()+1;return ma+'月'+A.getDate()+'~'+(ma===mb?'':mb+'月')+E.getDate()+'日('+WD[A.getDay()]+'~'+WD[E.getDay()]+')曜日'}
+function rangeL(a,b){if(!a)return'';const A=parse(a),E=parse(b||a);return (A.getMonth()+1)+'月'+A.getDate()+'日('+WD[A.getDay()]+')~'+(E.getMonth()+1)+'月'+E.getDate()+'日('+WD[E.getDay()]+')'}
+function drawTest(){
+  const ds=S.test.days.filter(v=>v.d||(v.times||'').trim()||(v.subj||'').trim()||(v.notes||'').trim());
+  const Wd=1670,B=12,LH=31,F=24,VW=110,colW=(Wd-2*B-VW-90)/2,TW=165,SW=135,NW=colW-TW-SW-70,L=Math.ceil(ds.length/2);
+  const blk=ds.map(v=>{
+    const t=(v.times||'').split('\n'),s=(v.subj||'').split('\n'),n=(v.notes||'').split('\n').flatMap(l=>wrapRuns(l,PAL[0],NW,0,F));
+    return {v,t,s,n,h:46+Math.max(t.length,s.length,n.length)*LH+22};
+  });
+  const ch=a=>a.reduce((q,b)=>q+b.h,0),cols=[blk.slice(0,L),blk.slice(L)];
+  const H=Math.max(520,2*B+30+Math.max(ch(cols[0]),ch(cols[1])));
+  const cv=document.createElement('canvas');cv.width=Wd;cv.height=H;
+  const x=cv.getContext('2d'),WH=PAL[0];
+  x.fillStyle='#e8a020';x.fillRect(0,0,Wd,H);x.fillStyle='#1f6f30';x.fillRect(B,B,Wd-2*B,H-2*B);
+  x.textBaseline='middle';
+  cols.forEach((col,c)=>{
+    let y=B+26;const x0=44+c*(colW+46),sx=x0+TW+22,nx=sx+SW+22;
+    col.forEach(b=>{
+      x.textAlign='left';x.font=FONT(28);x.fillStyle=WH;x.fillText(b.v.d?fmt(b.v.d):'',x0,y+12);
+      const by=y+36;
+      [x0,sx-4,nx-4].forEach(o=>x.fillRect(o,by,4,b.h-52));
+      x.font=FONT(F);
+      b.t.forEach((s,i)=>{x.textAlign='left';x.fillStyle=WH;x.fillText(s,x0+16,by+18+i*LH)});
+      b.s.forEach((s,i)=>{x.fillStyle=WH;fit(x,s,sx+4,SW-8,by+18+i*LH)});
+      x.textAlign='left';b.n.forEach((rs,i)=>drawRuns(nx+14,by+18+i*LH,rs,x));
+      y+=b.h;
+    });
+  });
+  vtext(x,Wd-B-VW/2,H,rangeT(ds.map(v=>v.d).filter(Boolean).sort()));
+  finish(cv);
+}
+function drawLong(){
+  const up=S.items.filter(i=>i.k==='h').sort(sorter);
+  const Wd=1670,B=12,F=26,LH=34,VW=110,DW=260,x0=62,cx=x0+DW+34,CW=Wd-B-VW-cx-30,HG=F*1.2;
+  const rows=up.map(i=>({dl:(i.d?fmt(i.d):'')+(i.t||''),c:i.c||PAL[0],ls:wrapRuns(i.x,i.c||PAL[0],CW,HG,F)}));
+  const body=rows.reduce((s,r)=>s+r.ls.length*LH,0),H=Math.max(520,B*2+175+body+30);
+  const cv=document.createElement('canvas');cv.width=Wd;cv.height=H;
+  const x=cv.getContext('2d'),WH=PAL[0];
+  x.fillStyle='#e8a020';x.fillRect(0,0,Wd,H);x.fillStyle='#1f6f30';x.fillRect(B,B,Wd-2*B,H-2*B);
+  x.textBaseline='middle';x.textAlign='left';x.font=FONT(38);x.fillStyle=WH;x.fillText(S.long.title||'',48,58);
+  x.font=FONT(22);x.textAlign='center';x.fillText('締切',x0+DW/2,118);x.fillText('課題の内容',cx+CW/2,118);
+  x.fillRect(x0-14,134,cx+CW-x0+14,2);
+  [x0-14,cx-18,Wd-B-VW-14].forEach(b=>x.fillRect(b,104,4,H-B-104-30));
+  let y=162;
+  rows.forEach(r=>{
+    x.font=FONT(24);x.textAlign='left';x.fillStyle=r.c;
+    const tw=x.measureText(r.dl).width;x.save();x.translate(x0,y);if(tw>DW)x.scale(DW/tw,1);x.fillText(r.dl,0,0);x.restore();
+    x.font=FONT(F);r.ls.forEach((rs,j)=>{drawRuns(cx+(j?HG:0),y,rs,x);y+=LH});
+  });
+  vtext(x,Wd-B-VW/2,H,rangeL(S.long.a,S.long.b));
+  finish(cv);
+}
+function draw(){S.mode==='t'?drawTest():S.mode==='l'?drawLong():drawNormal()}
+function applyMode(){
+  document.querySelectorAll('[data-m]').forEach(e=>{e.hidden=!e.dataset.m.split(' ').includes(S.mode)});
+  document.querySelector('input[name=mode][value='+S.mode+']').checked=true;
+}
+function buildTest(){
+  const c=$('#tdays');c.replaceChildren();
+  S.test.days.forEach((v,i)=>{
+    const d=document.createElement('div');d.className='dcard';
+    const r=document.createElement('div');r.className='row';
+    const di=document.createElement('input');di.type='date';di.value=v.d||'';di.setAttribute('aria-label','日付');
+    di.onchange=()=>{v.d=di.value;save();drawSoon()};
+    const del=document.createElement('button');del.className='btn sub';del.textContent='この日を削除';
+    del.onclick=()=>{S.test.days.splice(i,1);save();buildTest();drawSoon()};
+    r.append(di,del);
+    const g=document.createElement('div');g.className='g3';
+    [['times','時刻(1行ずつ)'],['subj','科目(1行ずつ)'],['notes','持ち物・連絡(1行ずつ)']].forEach(([k,lb])=>{
+      const t=document.createElement('textarea');t.value=v[k]||'';t.placeholder=lb;t.setAttribute('aria-label',lb);
+      t.oninput=()=>{v[k]=t.value;save();drawSoon()};g.append(t);
+    });
+    d.append(r,g);c.append(d);
+  });
 }
 const drawSoon=()=>{clearTimeout(timer);timer=setTimeout(draw,200)};
 
@@ -253,7 +344,7 @@ function renderList(){
 }
 function render(){renderList();drawSoon()}
 
-document.addEventListener('focusin',e=>{if(e.target.matches('input[type=text]'))last=e.target});
+document.addEventListener('focusin',e=>{if(e.target.matches('input[type=text],textarea'))last=e.target});
 $('#add').onclick=()=>{
   const x=$('#x').value.trim();
   if(!x){say('内容を入力してください。');return}
@@ -274,6 +365,18 @@ $('#dl').onclick=()=>{
 };
 $('#d').value=S.date||todayS();$('#ad').value=todayS();
 $('#rst').onclick=()=>{delete S.days[curDate()];save();loadRows();buildTT();drawSoon();say('この日の時間割を毎週の設定に戻しました。')};
+$('#ltitle').value=S.long.title||'';$('#la').value=S.long.a||'';$('#lb').value=S.long.b||'';
+$('#ltitle').oninput=()=>{S.long.title=$('#ltitle').value;save();drawSoon()};
+$('#la').onchange=()=>{S.long.a=$('#la').value;save();drawSoon()};
+$('#lb').onchange=()=>{S.long.b=$('#lb').value;save();drawSoon()};
+$('#tadd').onclick=()=>{
+  const ds=S.test.days;if(ds.length>=6){say('テスト期間は最大6日までです。');return}
+  const l=ds.length?ds[ds.length-1].d:'';let d=todayS();
+  if(l){const t=parse(l);t.setDate(t.getDate()+1);d=iso(t)}
+  ds.push({d,times:'',subj:'',notes:''});save();buildTest();drawSoon();
+};
+document.querySelectorAll('input[name=mode]').forEach(r=>{r.onchange=()=>{S.mode=r.value;save();applyMode();draw()}});
+applyMode();buildTest();
 buildTT();buildWeek();buildPal();render();
 </script>
 </body>
