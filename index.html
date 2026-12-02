@@ -69,6 +69,8 @@ td input{width:100%}
 <details style="margin-top:10px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700">毎週くり返す時間割(月〜金)</summary><div class="tw"><table id="wk"></table></div><p class="note">ここに入れた科目が、日付の曜日に合わせて毎回自動で入ります。持ち物・連絡は毎回の入力です。ある日だけ科目を変えると、その日だけ上書きされます(上のボタンで毎週の設定に戻せます)。</p></details>
 </section>
 
+<section class="panel"><h2>黒板の色</h2><div class="row" id="bgp"></div><div class="row"><label for="br">明るさ(左で濃く)</label><input type="range" id="br" min="40" max="140" step="5" style="flex:1;min-width:160px"></div><p class="note">丸を押すと黒板の色が変わります。いちばん右の丸では、好きな色を選べます。つまみで濃さを細かく変えられます。</p><div class="row"><button class="btn sub" id="bgr">元の色に戻す</button></div></section>
+
 <section class="panel">
 <h2>文字の色</h2>
 <div class="row" id="pal"></div>
@@ -154,7 +156,7 @@ function drawNormal(){
   const bH=Math.max(390,100+Math.max(nl(blocks[0]),nl(blocks[1]))*LH+40);
   const Wd=1670,H=550+bH+10;
   const cv=document.createElement('canvas');cv.width=Wd;cv.height=H;
-  const x=cv.getContext('2d'),G='#214c29',WH=PAL[0];
+  const x=cv.getContext('2d'),G=bc('#214c29'),WH=PAL[0];
   x.fillStyle='#8c8c8c';x.fillRect(0,0,Wd,H);
   x.fillStyle=G;x.fillRect(10,10,1650,530);x.fillRect(10,550,1650,bH);
   const ds=S.date||todayS(),dt=parse(ds);
@@ -200,6 +202,14 @@ function spread(x,t,x0,w,cy){
   const gap=(w-tw)/(cs.length-1);x.textAlign='left';let px=x0;
   cs.forEach(c=>{x.fillText(c,px,cy);px+=x.measureText(c).width+gap});
 }
+function bc(def){const h=(S.bg||def).replace('#',''),k=(S.bright||100)/100;return 'rgb('+[0,2,4].map(i=>Math.max(0,Math.min(255,Math.round(parseInt(h.substr(i,2),16)*k))))+')'}
+const BGS=[['#214c29','緑'],['#10301c','濃い緑'],['#1f6f30','明るい緑'],['#1a1a1a','黒'],['#14233f','紺']];
+function buildBg(){
+  const p=$('#bgp');p.replaceChildren();
+  BGS.forEach(([c,n])=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.setAttribute('aria-label',n);b.setAttribute('aria-pressed',S.bg===c);b.onclick=()=>{S.bg=c;save();buildBg();drawSoon()};p.append(b)});
+  const k=document.createElement('input');k.type='color';k.value=S.bg||'#214c29';k.setAttribute('aria-label','好きな色');k.style.cssText='width:44px;height:44px;border:0;padding:0;background:none';
+  k.oninput=()=>{S.bg=k.value;save();drawSoon()};p.append(k);
+}
 function finish(cv){file=null;cv.toBlob(b=>{if(!b)return;file=new File([b],'予定表_'+(S.date||todayS()).slice(5).replace('-','')+'.png',{type:'image/png'});if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(b);$('#out').src=url},'image/png')}
 function fit(x,t,x0,w,y){x.textAlign='center';const tw=x.measureText(t).width;x.save();x.translate(x0+w/2,y);if(tw>w)x.scale(w/tw,1);x.fillText(t,0,0);x.restore()}
 function vtext(x,cx,H,str){
@@ -221,7 +231,7 @@ function drawTest(){
   const H=Math.max(520,2*B+30+Math.max(ch(cols[0]),ch(cols[1])));
   const cv=document.createElement('canvas');cv.width=Wd;cv.height=H;
   const x=cv.getContext('2d'),WH=PAL[0];
-  x.fillStyle='#e8a020';x.fillRect(0,0,Wd,H);x.fillStyle='#1f6f30';x.fillRect(B,B,Wd-2*B,H-2*B);
+  x.fillStyle='#e8a020';x.fillRect(0,0,Wd,H);x.fillStyle=bc('#1f6f30');x.fillRect(B,B,Wd-2*B,H-2*B);
   x.textBaseline='middle';
   cols.forEach((col,c)=>{
     let y=B+26;const x0=44+c*(colW+46),sx=x0+TW+22,nx=sx+SW+22;
@@ -246,7 +256,7 @@ function drawLong(){
   const body=rows.reduce((s,r)=>s+r.ls.length*LH,0),H=Math.max(520,B*2+175+body+30);
   const cv=document.createElement('canvas');cv.width=Wd;cv.height=H;
   const x=cv.getContext('2d'),WH=PAL[0];
-  x.fillStyle='#e8a020';x.fillRect(0,0,Wd,H);x.fillStyle='#1f6f30';x.fillRect(B,B,Wd-2*B,H-2*B);
+  x.fillStyle='#e8a020';x.fillRect(0,0,Wd,H);x.fillStyle=bc('#1f6f30');x.fillRect(B,B,Wd-2*B,H-2*B);
   x.textBaseline='middle';x.textAlign='left';x.font=FONT(38);x.fillStyle=WH;x.fillText(S.long.title||'',48,58);
   x.font=FONT(22);x.textAlign='center';x.fillText('締切',x0+DW/2,118);x.fillText('課題の内容',cx+CW/2,118);
   x.fillRect(x0-14,134,cx+CW-x0+14,2);
@@ -377,6 +387,9 @@ $('#tadd').onclick=()=>{
 };
 document.querySelectorAll('input[name=mode]').forEach(r=>{r.onchange=()=>{S.mode=r.value;save();applyMode();draw()}});
 applyMode();buildTest();
+$('#br').value=S.bright||100;$('#br').oninput=()=>{S.bright=+$('#br').value;save();drawSoon()};
+$('#bgr').onclick=()=>{S.bg='';S.bright=100;$('#br').value=100;save();buildBg();drawSoon()};
+buildBg();
 buildTT();buildWeek();buildPal();render();
 </script>
 </body>
